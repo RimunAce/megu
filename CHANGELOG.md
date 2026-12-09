@@ -4,6 +4,23 @@ All notable changes to MEGU are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.3] - 2026-12-09
+
+### Added
+
+- Multi-server episode service: requests now fall back from `anivexa.respire.my` to a public
+  Anivexa mirror when the primary host is unreachable, times out, or returns an invalid response, and
+  remember the working server for the rest of the session. Anikoto download-format links from
+  mirrors are accepted and ranked as labelled download-page options behind playable streams.
+- An "Open AnimePahe fallback" action in the episode-service error state, next to Retry.
+
+### Fixed
+
+- Episode-list auto-failover no longer skips users who previously picked a provider when the
+  episode request itself fails, and Retry re-runs the fallback probe instead of being one-shot.
+- Episode-service errors now name the servers that were tried instead of blaming the user's
+  connection for every failure.
+
 ## [0.3.2] - 2026-12-09
 
 ### Security
