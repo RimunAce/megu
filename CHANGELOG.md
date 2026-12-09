@@ -6,6 +6,23 @@ All notable changes to MEGU are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Updated the Tauri/Wry stack (Tauri 2.13, Wry 0.58) and raised `rust-version` to 1.92, moving
+  `glib` 0.18.5 → 0.22.11 in the Linux dependency graph (GHSA-wrw7-89jp-8q8g; `cookie` was already
+  fixed to 0.18.3). `glib` is not part of the Windows build graph.
+- Narrowed the main webview capabilities: removed the unused `opener:default` grant and limited
+  notification and updater to the specific permissions the frontend calls.
+
+### Changed
+
+- Bumped GitHub Actions to v7 in CI/release workflows, stopped ignoring action major versions in
+  Dependabot, pinned the Rust toolchain to 1.92 (`rust-toolchain.toml`), added CI concurrency
+  cancellation and job timeouts.
+- Corrected the Node `engines` range to what the locked build tools require and added `.nvmrc` (22).
+- Updated the remaining in-range npm dependencies (hls.js, vite, lucide-react, oxlint,
+  @tanstack/react-query).
+
 ## [0.3.1] - 2026-11-21
 
 ### Added
