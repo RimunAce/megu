@@ -4,7 +4,7 @@ All notable changes to MEGU are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.2] - 2026-12-09
 
 ### Security
 
@@ -16,6 +16,9 @@ All notable changes to MEGU are documented here. The format follows
 
 ### Changed
 
+- Merged Dependabot updates #23–#25: `cookie` 0.18.3 security fix, `url` 2.5.9, and the npm-minor
+  group; Dependabot no longer tries to bump `dtolnay/rust-toolchain`, whose ref is the pinned
+  MSRV toolchain rather than an action release.
 - Bumped GitHub Actions to v7 in CI/release workflows, stopped ignoring action major versions in
   Dependabot, pinned the Rust toolchain to 1.92 (`rust-toolchain.toml`), added CI concurrency
   cancellation and job timeouts.
