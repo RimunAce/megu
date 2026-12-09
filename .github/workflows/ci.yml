@@ -24,7 +24,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@1.92
+      - uses: dtolnay/rust-toolchain@1.120
 
       - uses: swatinem/rust-cache@v2
         with:
