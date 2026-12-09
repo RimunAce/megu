@@ -16,7 +16,7 @@
   "keywords": ["anime", "anilist", "tauri", "windows", "desktop"],
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
     "dev": "vite",
