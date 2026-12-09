@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { embedOptions, getEpisodes, getStreams, PROVIDERS, type Audio, type Episode, type Provider, type PlayerOption } from "../lib/anivexa";
-import { openStreamUrl } from "../lib/tauri";
+import { isTauri, openAnimePahe, openStreamUrl } from "../lib/tauri";
 import InlinePlayer from "./InlinePlayer";
 import { getPlayback, type PlaybackRecord } from "../lib/playback";
 import { useAppStore, useAuthStore } from "../store/app";
@@ -99,12 +99,13 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
     return () => controller.abort();
   }, [selected, streams.isFetching, streams.error, streams.data, options.length, playing, mediaId, provider, audio, health]);
 
-  // If the initially selected provider has no episodes or errored (and the user
-  // didn't explicitly pick it), automatically probe healthy fallback providers.
+  // If the initially selected provider has no episodes or errored, automatically
+  // probe healthy fallback providers. A transport error always probes (the host
+  // may simply be down); an empty list only probes when the user didn't pick.
   useEffect(() => {
-    if (!healthLoaded || userPickedProvider || selected || episodes.isLoading) return;
+    if (!healthLoaded || selected || episodes.isLoading) return;
     const empty = !episodes.error && (!Array.isArray(list) || list.length === 0);
-    if (!episodes.error && !empty) return;
+    if (!episodes.error && (userPickedProvider || !empty)) return;
     const probeKey = `${mediaId}:${audio}:${provider}`;
     if (autoProbedEpisodesFor.current === probeKey) return;
     const controller = new AbortController();
@@ -295,7 +296,7 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
     <p className="mt-1 text-sm text-zinc-400">MEGU prioritizes native Direct HLS/MP4 players and automatically switches sources if a player fails.</p>
     <div className="mt-3 rounded-lg border border-zinc-700 bg-zinc-950/50 p-3 text-xs text-zinc-300" aria-live="polite">
       <strong>Provider diagnostics</strong>
-      <p className="mt-1">{episodes.isLoading ? "Checking episode availability…" : episodes.error ? "Could not reach or read the episode service. Check your connection and retry; the provider may be unavailable." : !Array.isArray(list) || !list.length ? `No ${audio} episodes were returned by ${provider}. Try another provider or audio option.` : selected && streams.isFetching ? "Checking available players…" : selected && streams.error ? "The episode list loaded, but the player request failed. Retry or choose a different provider." : selected && streams.data && !current ? "The provider returned no player MEGU can use for this episode." : selected && current ? `${options.length} player${options.length === 1 ? "" : "s"} ready${directCount > 0 ? ` (${directCount} direct stream${directCount === 1 ? "" : "s"})` : ""}; MEGU will automatically fail over if playback errors.` : `${list.length} ${audio} episodes found on ${provider}. Select one to check players.`}</p>
+      <p className="mt-1">{episodes.isLoading ? "Checking episode availability…" : episodes.error ? "MEGU's episode service is unreachable right now. Your AniList connection is fine — retry, switch provider, or use the AnimePahe fallback below." : !Array.isArray(list) || !list.length ? `No ${audio} episodes were returned by ${provider}. Try another provider or audio option.` : selected && streams.isFetching ? "Checking available players…" : selected && streams.error ? "The episode list loaded, but the player request failed. Retry or choose a different provider." : selected && streams.data && !current ? "The provider returned no player MEGU can use for this episode." : selected && current ? `${options.length} player${options.length === 1 ? "" : "s"} ready${directCount > 0 ? ` (${directCount} direct stream${directCount === 1 ? "" : "s"})` : ""}; MEGU will automatically fail over if playback errors.` : `${list.length} ${audio} episodes found on ${provider}. Select one to check players.`}</p>
       {autoFallbackNotice && <p className="mt-1 text-sky-300">{autoFallbackNotice}</p>}
       <p className="mt-1 text-zinc-500">Providers are ordered by recent playback reliability on this device. Embed popups and ad redirects are blocked.</p>
     </div>
@@ -304,7 +305,7 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
       <label className="flex items-center gap-2">Audio <select value={audio} onChange={(e) => { setAudio(e.target.value as Audio); autoProbedEpisodesFor.current = null; reset(); }} className="rounded border border-zinc-700 bg-zinc-800 px-3 py-2"><option value="sub">Sub</option><option value="dub">Dub</option></select></label>
     </div>
     {episodes.isLoading && <p className="mt-4 text-sm text-zinc-400">Loading episodes…</p>}
-    {episodes.error && <div className="mt-4 text-sm text-red-300"><p role="alert">{episodes.error.message}</p><button className="mt-2 underline" onClick={() => void episodes.refetch()}>Retry</button></div>}
+    {episodes.error && <div className="mt-4 text-sm text-red-300"><p role="alert">{episodes.error.message}</p><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1"><button className="underline" onClick={() => { autoProbedEpisodesFor.current = null; void episodes.refetch(); }}>Retry</button><button className="text-zinc-200 underline disabled:opacity-40" disabled={!isTauri} onClick={() => { setOpenError(null); void openAnimePahe().catch((e: unknown) => setOpenError(String(e))); }}>Open AnimePahe fallback ↗</button></div><p className="mt-2 text-zinc-400">AnimePahe opens in its own verified window below; official streaming links are listed under “Where to watch” above.</p>{openError && <p role="alert" className="mt-1">{openError}</p>}</div>}
     {!episodes.isLoading && !episodes.error && (!Array.isArray(list) || list.length === 0) && <p className="mt-4 text-sm text-zinc-400">{episodes.data?.error || `No ${audio} episodes found for this provider. Try another provider or audio option.`}</p>}
     {Array.isArray(list) && list.length > 0 && <div className="mt-4 grid max-h-80 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">{list.filter((ep) => ep && typeof ep.id === "string" && Number.isFinite(ep.number)).map((ep) => <button key={ep.id} onClick={() => { setSelected(ep); setPlayer(null); setOpenError(null); }} className={`rounded p-3 text-left text-sm ${selected?.id === ep.id ? "bg-zinc-600" : "bg-zinc-800 hover:bg-zinc-700"}`}>Episode {ep.number}{ep.title && !/^episode\s*\d+$/i.test(ep.title.trim()) ? ` · ${ep.title}` : ""}</button>)}</div>}
     {selected && <section className="mt-5" aria-label="Episode player">

@@ -1,4 +1,17 @@
-const API = "https://anivexa.respire.my";
+// MEGU's own Anivexa instance first, then a public mirror running the same
+// upstream API. One host dying must never take every provider down with it.
+export const API_BASES = ["https://anivexa.respire.my", "https://bashapi.tech"] as const;
+let preferredBaseIndex = 0;
+export function getActiveApiBase(): string {
+  return API_BASES[preferredBaseIndex];
+}
+function baseHost(base: string): string {
+  try { return new URL(base).hostname; } catch { return base; }
+}
+function orderedBases(): string[] {
+  const preferred = API_BASES[preferredBaseIndex];
+  return [preferred, ...API_BASES.filter((base) => base !== preferred)];
+}
 // A single provider can stall indefinitely; bound every request so one hung
 // provider cannot block episode lists, stream lookups, or provider failover.
 export const REQUEST_TIMEOUT_MS = 12_000;
@@ -24,22 +37,43 @@ function timeoutError(): Error {
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  let response: Response;
-  try { response = await fetch(`${API}${path}`, { signal: requestSignal, headers: { Accept: "application/json" } }); }
-  catch (error) {
-    if (signal?.aborted) throw error;
+  const tried: string[] = [];
+  let lastError: Error | null = null;
+  for (const base of orderedBases()) {
+    if (signal?.aborted) throw signal.reason ?? new Error("Request aborted.");
+    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    // An already-aborted timeout (never resolve) would hang fetch forever.
     if (timeout.aborted) throw timeoutError();
-    throw new Error("Could not reach the Anivexa service. Check your connection and try again.");
+    const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    tried.push(baseHost(base));
+    let response: Response;
+    try { response = await fetch(`${base}${path}`, { signal: requestSignal, headers: { Accept: "application/json" } }); }
+    catch (error) {
+      if (signal?.aborted) throw error;
+      lastError = timeout.aborted
+        ? timeoutError()
+        : new Error(`Could not reach the episode service (${tried.join(", ")}).`);
+      continue;
+    }
+    if (!response.ok) {
+      // Mirrors differ in coverage, so any HTTP failure tries the next base.
+      lastError = new Error(`Episode service request failed (${response.status} from ${baseHost(base)}).`);
+      continue;
+    }
+    try {
+      const parsed = await response.json() as T;
+      preferredBaseIndex = Math.max(0, API_BASES.findIndex((candidate) => candidate === base));
+      return parsed;
+    }
+    catch (error) {
+      if (signal?.aborted) throw error;
+      lastError = timeout.aborted
+        ? timeoutError()
+        : new Error(`Episode service returned an invalid response (${baseHost(base)}).`);
+      continue;
+    }
   }
-  if (!response.ok) throw new Error(`Anivexa request failed (${response.status}).`);
-  try { return await response.json() as T; }
-  catch (error) {
-    if (signal?.aborted) throw error;
-    if (timeout.aborted) throw timeoutError();
-    throw new Error("Anivexa returned an invalid response.");
-  }
+  throw lastError ?? new Error("Could not reach the episode service.");
 }
 
 export async function getEpisodes(mediaId: number, provider: Provider, signal?: AbortSignal): Promise<ProviderResponse> {
@@ -54,10 +88,27 @@ export async function getEpisodes(mediaId: number, provider: Provider, signal?: 
 export async function getStreams(mediaId: number, provider: Provider, audio: Audio, episode: Episode, signal?: AbortSignal): Promise<Stream[]> {
   if (!Number.isSafeInteger(mediaId) || mediaId < 1 || !PROVIDERS.includes(provider) || !["sub", "dub"].includes(audio)) throw new Error("Invalid episode selection.");
   const pattern = new RegExp(`^watch/${provider}/${mediaId}/${audio}/${provider}-[0-9]+$`);
-  if (typeof episode.id !== "string" || !pattern.test(episode.id)) throw new Error("The provider returned an invalid episode link.");
-  const result = await getJson<{ streams?: unknown; error?: string }>(`/${episode.id}`, signal);
-  if (!Array.isArray(result.streams)) throw new Error(result.error || "No streams were returned for this episode.");
-  return result.streams.filter((s): s is Stream => !!s && typeof s === "object");
+  // Older public mirrors expose anikoto as download/<id>/<episode>/<audio>
+  // with download links instead of playable streams; accept and label them.
+  const downloadPattern = new RegExp(`^download/${mediaId}/[0-9]+/${audio}$`);
+  const isDownload = provider === "anikoto" && typeof episode.id === "string" && downloadPattern.test(episode.id);
+  if (typeof episode.id !== "string" || (!pattern.test(episode.id) && !isDownload)) throw new Error("The provider returned an invalid episode link.");
+  const result = await getJson<{ streams?: unknown; downloads?: unknown; error?: string }>(`/${episode.id}`, signal);
+  if (Array.isArray(result.streams)) return result.streams.filter((s): s is Stream => !!s && typeof s === "object");
+  if (isDownload && Array.isArray(result.downloads)) {
+    return result.downloads
+      .filter((entry): entry is Stream => !!entry && typeof entry === "object")
+      .map((entry) => ({
+        url: typeof entry.url === "string" ? entry.url : undefined,
+        type: "download",
+        server: typeof entry.server === "string" && entry.server.trim()
+          ? `${entry.server.trim()} (download page)`
+          : typeof (entry as { label?: unknown }).label === "string" && ((entry as { label: string }).label).trim()
+            ? `${((entry as { label: string }).label).trim()} (download page)`
+            : "Download page",
+      }));
+  }
+  throw new Error(result.error || "No streams were returned for this episode.");
 }
 
 /** Remote content is untrusted. Never allow local files, network hosts, or credentials. */
@@ -116,6 +167,7 @@ export function embedOptions(streams: Stream[]): PlayerOption[] {
   const labels = new Map<string, number>();
   const direct: PlayerOption[] = [];
   const embeds: PlayerOption[] = [];
+  const downloads: PlayerOption[] = [];
 
   for (const stream of streams) {
     const type = typeof stream.type === "string" ? stream.type.toLowerCase() : "";
@@ -147,15 +199,20 @@ export function embedOptions(streams: Stream[]): PlayerOption[] {
   }
 
   for (const stream of streams) {
-    const url = safeEmbedUrl(stream.embedUrl ?? stream.embed ?? (stream.type === "embed" ? stream.url : null));
+    const streamType = typeof stream.type === "string" ? stream.type.toLowerCase() : "";
+    const isDownloadPage = streamType === "download";
+    const url = safeEmbedUrl(stream.embedUrl ?? stream.embed ?? ((stream.type === "embed" || isDownloadPage) ? stream.url : null));
     if (!url || seen.has(url)) continue;
     const pathname = new URL(url).pathname.toLowerCase();
     if (pathname.endsWith(".m3u8") || pathname.endsWith(".mp4") || pathname.endsWith(".webm")) continue;
     seen.add(url);
-    const name = typeof stream.server === "string" && stream.server.trim() ? stream.server.trim() : `Player ${seen.size}`;
+    const rawName = typeof stream.server === "string" && stream.server.trim() ? stream.server.trim() : `Player ${seen.size}`;
+    const name = isDownloadPage && !rawName.includes("(download page)") ? `${rawName} (download page)` : rawName;
     const count = (labels.get(name) ?? 0) + 1;
     labels.set(name, count);
-    embeds.push({ url, label: count === 1 ? name : `${name} #${count}`, kind: "embed" });
+    const option: PlayerOption = { url, label: count === 1 ? name : `${name} #${count}`, kind: "embed" };
+    // Download pages are a browser-open last resort, never ahead of players.
+    (isDownloadPage ? downloads : embeds).push(option);
   }
 
   // The provider's plain /stream pages often rely on parent iframe context;
@@ -165,5 +222,5 @@ export function embedOptions(streams: Stream[]): PlayerOption[] {
   // Prefer ad-free native streams before third-party embeds. Direct HLS and
   // direct MP4 both play in-app: the desktop app streams them through its
   // loopback proxy with real HTTP Range requests, so MP4 is no longer buffered whole.
-  return [...direct, ...embeds];
+  return [...direct, ...embeds, ...downloads];
 }

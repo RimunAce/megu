@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 const source = await readFile('src/lib/anivexa.ts','utf8');
 const js = stripTypeScriptTypes(source);
-const {safeEmbedUrl,embedOptions,getEpisodes}=await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
+const {safeEmbedUrl,embedOptions,getEpisodes,getStreams,API_BASES,getActiveApiBase}=await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
 test('bounds provider requests with a timeout while preserving caller cancellation',async(t)=>{
   const timeout=new AbortController();
   t.mock.method(AbortSignal,'timeout',()=>timeout.signal);
@@ -18,6 +18,45 @@ test('bounds provider requests with a timeout while preserving caller cancellati
   const slow=getEpisodes(195539,'anikoto');
   timeout.abort();
   await assert.rejects(slow,/too long/);
+});
+test('falls back to the second API base when the first is unreachable',async(t)=>{
+  t.mock.method(globalThis,'fetch',async(url)=>{
+    if (String(url).startsWith(API_BASES[0])) throw new TypeError('fetch failed');
+    return {ok:true,status:200,json:async()=>({anikoto:{episodes:{sub:[{id:'watch/anikoto/16498/sub/anikoto-1',number:1,title:null}]}}})};
+  });
+  const result=await getEpisodes(16498,'anikoto');
+  assert.equal(result.episodes.sub.length,1);
+  assert.equal(getActiveApiBase(),API_BASES[1]);
+});
+test('falls back when the first tried API base returns a server error',async(t)=>{
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async()=>{
+    calls+=1;
+    if (calls===1) return {ok:false,status:503,json:async()=>({})};
+    return {ok:true,status:200,json:async()=>({anikoto:{episodes:{sub:[{id:'watch/anikoto/16498/sub/anikoto-1',number:1,title:null}]}}})};
+  });
+  const result=await getEpisodes(16498,'anikoto');
+  assert.equal(result.episodes.sub.length,1);
+  assert.ok(calls>=2);
+});
+test('falls back when the first tried API base returns invalid JSON',async(t)=>{
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async()=>{
+    calls+=1;
+    if (calls===1) return {ok:true,status:200,json:async()=>{throw new SyntaxError('Unexpected token');}};
+    return {ok:true,status:200,json:async()=>({anikoto:{episodes:{sub:[{id:'watch/anikoto/16498/sub/anikoto-1',number:1,title:null}]}}})};
+  });
+  const result=await getEpisodes(16498,'anikoto');
+  assert.equal(result.episodes.sub.length,1);
+  assert.ok(calls>=2);
+});
+test('normalizes anikoto download links returned by fallback servers',async(t)=>{
+  t.mock.method(globalThis,'fetch',async()=>({ok:true,status:200,json:async()=>({downloads:[{url:'https://pahe.example/OtrUN',label:'Kiwi'}]})}));
+  const streams=await getStreams(16498,'anikoto','sub',{id:'download/16498/1/sub',number:1,title:null});
+  assert.equal(streams[0].type,'download');
+  const options=embedOptions(streams);
+  assert.deepEqual(options.map(o=>o.kind),['embed']);
+  assert.match(options[0].label,/download page/);
 });
 test('accepts provider embedUrl, embed and explicit embed streams, preferring videojs',()=>{
   const list=embedOptions([{server:'A',embed:'https://flixcloud.cc/e/one'}, {server:'B',embedUrl:'https://megaplay.buzz/videojs/stream/one'}, {server:'C',type:'embed',url:'https://example.com/embed/one'}]);

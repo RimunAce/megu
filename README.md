@@ -153,7 +153,7 @@ machine:
 | AniList token and client secret | Windows Credential Manager (service `megu`) |
 | Playback positions and preferences | Local storage for the app |
 
-Network requests go to AniList, AniList's image CDN, and the streaming provider you choose.
+Network requests go to AniList, AniList's image CDN, the episode service (`https://anivexa.respire.my`, with `https://bashapi.tech` as a public fallback mirror), and the streaming provider you choose.
 Provider pages are third parties with their own policies; MEGU runs them in an isolated webview
 without access to privileged app commands. Clearing app data removes the local database; signing
 out removes the saved token.
