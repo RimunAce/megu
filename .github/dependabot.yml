@@ -34,3 +34,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # The ref on dtolnay/rust-toolchain is our pinned MSRV toolchain
+    # (rust-version/rust-toolchain.toml), not an action release version.
+    ignore:
+      - dependency-name: "dtolnay/rust-toolchain"
