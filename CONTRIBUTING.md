@@ -29,8 +29,8 @@ Useful commands:
 | `npm run build` | Type-check and build the web bundle |
 | `npm test` | Node test suites (sync, playback, providers, artwork rules) |
 | `npm run lint` | oxlint |
-| `cargo check` | Compile-check the Rust backend |
-| `cargo test` | Backend unit tests |
+| `forge check --manifest-path src-tauri/Cargo.toml` | Compile-check the Rust backend |
+| `forge test --manifest-path src-tauri/Cargo.toml` | Backend unit tests |
 | `npm run tauri build` | Produce MSI/NSIS installers |
 
 ## Before you open a pull request
@@ -38,7 +38,7 @@ Useful commands:
 - Keep the change focused. Unrelated refactors belong in a separate PR.
 - Add or update tests for logic that can be tested without a network or a real provider:
   `tests/*.test.mjs` for TypeScript modules and `#[cfg(test)]` for Rust.
-- Run `npm run build`, `npm test`, `npm run lint` and `cargo test`.
+- Run `npm run build`, `npm test`, `npm run lint` and `forge test --manifest-path src-tauri/Cargo.toml`.
 - Do not commit `dist/`, `node_modules/`, `src-tauri/target/`, tokens, client secrets or personal
   screenshots.
 - Explain *why* in the PR description, and include before/after screenshots for UI changes.

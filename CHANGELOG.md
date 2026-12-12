@@ -1,8 +1,20 @@
-# Changelog
+﻿# Changelog
 
 All notable changes to MEGU are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.3.4] - 2026-12-13
+
+### Added
+
+- Forge-based Windows Rust build and release pipeline with an explicit debuginfo workaround for the current Forge codegen backend.
+
+### Fixed
+
+- Migrated legacy Croutonflix databases from the correct Windows roaming application-data directory.
+- Stabilized login modal and playback-request state transitions without render-time ref mutation.
+- Added signed updater artifacts and documented the updater key configuration.
 
 ## [0.3.3] - 2026-12-09
 
@@ -26,14 +38,14 @@ All notable changes to MEGU are documented here. The format follows
 ### Security
 
 - Updated the Tauri/Wry stack (Tauri 2.13, Wry 0.58) and raised `rust-version` to 1.92, moving
-  `glib` 0.18.5 → 0.22.11 in the Linux dependency graph (GHSA-wrw7-89jp-8q8g; `cookie` was already
+  `glib` 0.18.5 â†’ 0.22.11 in the Linux dependency graph (GHSA-wrw7-89jp-8q8g; `cookie` was already
   fixed to 0.18.3). `glib` is not part of the Windows build graph.
 - Narrowed the main webview capabilities: removed the unused `opener:default` grant and limited
   notification and updater to the specific permissions the frontend calls.
 
 ### Changed
 
-- Merged Dependabot updates #23–#25: `cookie` 0.18.3 security fix, `url` 2.5.9, and the npm-minor
+- Merged Dependabot updates #23â€“#25: `cookie` 0.18.3 security fix, `url` 2.5.9, and the npm-minor
   group; Dependabot no longer tries to bump `dtolnay/rust-toolchain`, whose ref is the pinned
   MSRV toolchain rather than an action release.
 - Bumped GitHub Actions to v7 in CI/release workflows, stopped ignoring action major versions in
@@ -65,7 +77,7 @@ All notable changes to MEGU are documented here. The format follows
 
 - Canonicalized stream hostnames in URL validation so trailing-dot hostnames cannot bypass DNS
   pinning.
-- Preserved bounded `200` → `206` byte-range slicing when a CDN ignores `Range` headers.
+- Preserved bounded `200` â†’ `206` byte-range slicing when a CDN ignores `Range` headers.
 - Stale auto-fallback probes are aborted on selection change, empty player results are retryable,
   and `DirectHlsPlayer` rechecks disposal after awaiting the proxy URL.
 

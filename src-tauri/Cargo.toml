@@ -1,12 +1,12 @@
 [package]
 name = "megu"
-version = "0.3.3"
+version = "0.3.4"
 description = "A fast Windows anime app for AniList: discovery, list sync and playback."
 authors = ["MEGU contributors"]
 license = "MIT"
 repository = "https://github.com/RimunAce/megu"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.100"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

@@ -28,7 +28,7 @@ After pushing the first commit to `https://github.com/RimunAce/megu`:
 
 ## Release checklist
 
-1. `npm run build`, `npm test`, `npm run lint`, `cargo test` in `src-tauri` all pass.
+1. `npm run build`, `npm test`, `npm run lint`, and `forge test --manifest-path src-tauri/Cargo.toml` all pass.
 2. Bump the version in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`,
    `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`.
 3. Update `CHANGELOG.md` (move items out of *Unreleased*, set the date).

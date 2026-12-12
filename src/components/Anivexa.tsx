@@ -39,7 +39,9 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
   const autoProbedEpisodesFor = useRef<string | null>(null);
   const failoverAbort = useRef<AbortController | null>(null);
   const selectionRef = useRef({ mediaId, provider, audio, episodeId: selected?.id ?? null });
-  selectionRef.current = { mediaId, provider, audio, episodeId: selected?.id ?? null };
+  useEffect(() => {
+    selectionRef.current = { mediaId, provider, audio, episodeId: selected?.id ?? null };
+  }, [mediaId, provider, audio, selected?.id]);
 
   const refreshHealth = useCallback(async () => {
     const rows = await getProviderHealth();
@@ -281,10 +283,12 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
       // Tie the resume record to the provider and episode id that are actually
       // loaded now, so progress is not restored against the wrong episode.
       const record = { ...request, provider, episodeId: selected.id, server: savedPlayer.label, cover: cover ?? request.cover, expectedDuration: durationMinutes ? durationMinutes * 60 : request.expectedDuration };
-      if (savedPlayer.label !== request.server) {
-        setAutoFallbackNotice(`Previous player ${request.server} is unavailable; selected ${savedPlayer.label} instead.`);
-      }
-      if (request.position > 0.5) setPrompt({ option: savedPlayer, options, record });
+       if (savedPlayer.label !== request.server) {
+         queueMicrotask(() => setAutoFallbackNotice(`Previous player ${request.server} is unavailable; selected ${savedPlayer.label} instead.`));
+       }
+       // This effect consumes an external playback request and intentionally
+       // transitions the player into its resume-confirmation state.
+       if (request.position > 0.5) queueMicrotask(() => setPrompt({ option: savedPlayer, options, record }));
       else beginPlayback(savedPlayer, options, record, 0);
     }
   }, [request, mediaId, provider, audio, selected, options, cover, durationMinutes]);

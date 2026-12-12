@@ -35,10 +35,6 @@ export default function LoginModal() {
         .then((saved) => saved && setClientId(saved))
         .catch(() => {});
     }
-    if (loginOpen) {
-      setStep("setup");
-      setError(null);
-    }
   }, [loginOpen]);
 
   const close = async () => {

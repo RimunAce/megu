@@ -16,7 +16,7 @@ pub fn app_db_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 pub fn init_db(app: &tauri::AppHandle) -> Result<Connection, String> {
     let path = app_db_path(app)?;
-    let legacy = path.parent().and_then(|p| p.parent()).ok_or("Could not locate legacy app data directory")?
+    let legacy = path.parent().ok_or("Could not locate legacy app data directory")?
         .join("com.croutonflix.app").join("croutonflix.db");
     migrate_legacy_database(&legacy, &path)?;
     let conn = Connection::open(&path).map_err(|e| format!("open db: {e}"))?;

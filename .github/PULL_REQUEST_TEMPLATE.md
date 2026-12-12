@@ -12,7 +12,7 @@
 
 ## Checklist
 
-- [ ] `npm run build`, `npm test` and `cargo test` pass locally
+- [ ] `npm run build`, `npm test` and `forge test --manifest-path src-tauri/Cargo.toml` pass locally
 - [ ] UI changes include a screenshot or recording
 - [ ] No tokens, client secrets, personal data or build output were committed
 - [ ] Behaviour in CONTRIBUTING.md ("must not regress") is preserved

@@ -24,7 +24,16 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@1.92
+      - uses: dtolnay/rust-toolchain@1.100.1
+
+      - name: Install Forge
+        shell: pwsh
+        run: |
+          irm https://raw.githubusercontent.com/0xtlt/forge/v0.2.0/install.ps1 | iex
+          Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.forge\bin"
+          $env:PATH = "$env:USERPROFILE\.forge\bin;$env:PATH"
+          $env:FORGE_EXPERIMENTAL_WINDOWS = "1"
+          forge doctor
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -42,5 +51,9 @@ jobs:
       - name: Test frontend logic
         run: npm test
 
-      - name: Test Rust backend
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Test Rust backend with Forge
+        shell: pwsh
+        env:
+          FORGE_EXPERIMENTAL_WINDOWS: "1"
+          RUSTFLAGS: "-C debuginfo=0"
+        run: forge test --manifest-path src-tauri/Cargo.toml

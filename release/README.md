@@ -1,4 +1,4 @@
-# Release artifacts
+﻿# Release artifacts
 
 Ready-to-use Windows builds of MEGU live in this folder after `npm run tauri build`:
 
@@ -11,7 +11,7 @@ Ready-to-use Windows builds of MEGU live in this folder after `npm run tauri bui
 Verify a download before running it:
 
 ```powershell
-Get-FileHash .\MEGU_0.1.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\MEGU_<version>_x64-setup.exe -Algorithm SHA256
 ```
 
 Compare the result with the matching line in `SHA256SUMS.txt`. Builds are not code-signed, so

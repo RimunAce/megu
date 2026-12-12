@@ -14,7 +14,7 @@ import UpdateManager from "./components/UpdateManager";
 import { restoreSession, useAppStore } from "./store/app";
 
 function App() {
-  const { view, detailId } = useAppStore();
+  const { view, detailId, loginOpen } = useAppStore();
 
   useEffect(() => {
     void restoreSession();
@@ -33,7 +33,7 @@ function App() {
         {view === "schedule" && <SchedulePage key="schedule" />}
         {view === "detail" && detailId && <DetailPage key={`detail-${detailId}`} id={detailId} />}
       </AnimatePresence>
-      <LoginModal />
+      <LoginModal key={loginOpen ? "open" : "closed"} />
       <SyncManager />
       <AiringReminders />
       <UpdateManager />

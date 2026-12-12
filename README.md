@@ -127,7 +127,7 @@ flowchart LR
 | Desktop shell | Tauri 2 with a Rust backend |
 | Storage | SQLite for the media cache, list snapshot, pending edits and artwork; Credential Manager for secrets |
 | Media | AniList GraphQL for metadata; Anivexa/provider pages for playback |
-| Tests | `node --test` for list sync, playback and provider logic; `cargo test` for backend rules |
+| Tests | `node --test` for list sync, playback and provider logic; `forge test` for backend rules |
 
 ### Project layout
 
@@ -185,7 +185,7 @@ winget install Microsoft.VisualStudio.2022.BuildTools -e -- --add Microsoft.Visu
 winget install OpenJS.NodeJS.LTS -e
 ```
 
-Add `%USERPROFILE%\.cargo\bin` to your `PATH`, then restart your terminal.
+Add `%USERPROFILE%\.cargo\bin` and `%USERPROFILE%\.forge\bin` to your `PATH`, then restart your terminal.
 
 ```powershell
 git clone https://github.com/RimunAce/megu.git
@@ -195,6 +195,18 @@ npm run tauri dev          # development window
 npm run build              # type-check + web build
 npm test                   # Node test suites
 npm run lint               # oxlint
+```
+
+For Rust checks and local backend builds, use [Forge](https://forge.prismsdk.dev/)
+after installing its experimental native Windows backend:
+
+```powershell
+irm https://raw.githubusercontent.com/0xtlt/forge/v0.2.0/install.ps1 | iex
+$env:FORGE_EXPERIMENTAL_WINDOWS = "1"
+$env:RUSTFLAGS = "-C debuginfo=0"
+forge doctor
+forge test --manifest-path src-tauri/Cargo.toml
+forge build --manifest-path src-tauri/Cargo.toml --release
 ```
 
 Create an installer:
