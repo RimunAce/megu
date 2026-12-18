@@ -68,7 +68,9 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
   const episodes = useQuery({ queryKey: ["anivexaEpisodes", mediaId, provider], queryFn: ({ signal }) => getEpisodes(mediaId, provider, signal), staleTime: 5 * 60_000, retry: false });
   const streams = useQuery({ queryKey: ["anivexaStreams", mediaId, provider, audio, selected?.id], queryFn: ({ signal }) => getStreams(mediaId, provider, audio, selected!, signal), enabled: !!selected, staleTime: 0, retry: false });
   const list = episodes.data?.episodes?.[audio];
-  const options = useMemo(() => rankPlayerOptions(provider, embedOptions(streams.data ?? []), health), [provider, streams.data, health]);
+  const rankedOptions = useMemo(() => rankPlayerOptions(provider, embedOptions(streams.data ?? []), health), [provider, streams.data, health]);
+  const options = useMemo(() => rankedOptions.filter((option) => option.kind !== "download"), [rankedOptions]);
+  const downloadLinks = useMemo(() => rankedOptions.filter((option) => option.kind === "download"), [rankedOptions]);
   const autoProbedStreamsFor = useRef<Set<string>>(new Set());
 
   // If a selected episode has no usable players (or streams request errored)
@@ -135,7 +137,9 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
   }, [healthLoaded, userPickedProvider, selected, episodes.isLoading, episodes.error, list, mediaId, audio, provider, health, expectedEpisodes, queryClient]);
 
   const lastForEpisode = selected ? getPlayback(viewer?.id ?? null).find((r) => r.mediaId === mediaId && r.episodeId === selected.id && r.provider === provider && r.audio === audio) : undefined;
-  const current = options.find((option) => option.url === player) ?? (lastForEpisode ? options.find((option) => option.label === lastForEpisode.server) : undefined) ?? options[0];
+  const preferredPlayer = (server?: string) =>
+    options.find((option) => option.kind === options[0]?.kind && option.label === server) ?? options[0];
+  const current = options.find((option) => option.url === player) ?? preferredPlayer(lastForEpisode?.server);
 
   const reset = () => {
     setSelected(null);
@@ -176,10 +180,10 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
   };
 
   const handleSelectOptionInPlayer = useCallback((nextOption: PlayerOption, currentPosition: number) => {
+    triedUrls.current.add(nextOption.url);
+    setFailoverMessage(`Switched to ${nextOption.label}.`);
     setPlaying((prev) => {
       if (!prev) return prev;
-      triedUrls.current.add(nextOption.url);
-      setFailoverMessage(`Switched to ${prev.record.provider} · ${nextOption.label}.`);
       return {
         ...prev,
         option: nextOption,
@@ -190,7 +194,7 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
   }, []);
 
   const handleTryNextSource = useCallback((reason: string, currentPosition: number, automatic: boolean) => {
-    setPlaying((currentPlaying) => {
+    const currentPlaying = playing;
       if (!currentPlaying) return currentPlaying;
       triedUrls.current.add(currentPlaying.option.url);
       triedProviders.current.add(currentPlaying.record.provider);
@@ -204,12 +208,13 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
             ? `Previous player failed (${reason}). Switched to ${currentPlaying.record.provider} · ${nextSameProvider.label}.`
             : `Switched to ${currentPlaying.record.provider} · ${nextSameProvider.label}.`,
         );
-        return {
+        setPlaying({
           ...currentPlaying,
           option: nextSameProvider,
           resume: currentPosition > 0.5 ? currentPosition : currentPlaying.resume,
           record: { ...currentPlaying.record, server: nextSameProvider.label, position: currentPosition, updatedAt: Date.now() },
-        };
+        });
+        return;
       }
 
       // 2. Otherwise search other health-ranked providers for this episode.
@@ -270,16 +275,14 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
         }
       });
 
-      return currentPlaying;
-    });
-  }, [mediaId, refreshHealth]);
+  }, [mediaId, refreshHealth, playing]);
 
   useEffect(() => () => { failoverAbort.current?.abort(); }, []);
 
   useEffect(() => {
     if (request?.mediaId === mediaId && selected?.number === request.episode && audio === request.audio && options.length) {
       useAppStore.setState({ playbackRequest: null });
-      const savedPlayer = options.find((option) => option.label === request.server) ?? options[0];
+      const savedPlayer = options.find((option) => option.kind === options[0].kind && option.label === request.server) ?? options[0];
       // Tie the resume record to the provider and episode id that are actually
       // loaded now, so progress is not restored against the wrong episode.
       const record = { ...request, provider, episodeId: selected.id, server: savedPlayer.label, cover: cover ?? request.cover, expectedDuration: durationMinutes ? durationMinutes * 60 : request.expectedDuration };
@@ -289,11 +292,11 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
        // This effect consumes an external playback request and intentionally
        // transitions the player into its resume-confirmation state.
        if (request.position > 0.5) queueMicrotask(() => setPrompt({ option: savedPlayer, options, record }));
-      else beginPlayback(savedPlayer, options, record, 0);
+      else queueMicrotask(() => beginPlayback(savedPlayer, options, record, 0));
     }
   }, [request, mediaId, provider, audio, selected, options, cover, durationMinutes]);
 
-  const directCount = options.filter((o) => o.kind !== "embed").length;
+  const directCount = options.filter((o) => o.kind === "hls" || o.kind === "mp4").length;
 
   return <div className="mb-6 rounded-lg border border-zinc-700 bg-zinc-900 p-4">
     <h3 className="text-lg font-semibold">Episodes</h3>
@@ -318,16 +321,16 @@ export default function Anivexa({ mediaId, title, cover, durationMinutes, expect
       {streams.error && <div className="mt-3 text-sm text-red-300"><p role="alert">{streams.error.message}</p><button className="mt-2 underline" onClick={retryStreams}>Retry</button></div>}
       {streams.data && !current && !streams.error && !streams.isFetching && (
         <div className="mt-3 text-sm text-zinc-400">
-          <p>No supported player was returned. Try another provider or audio option.</p>
+          <p>No in-app player was returned. Try another provider or audio option.</p>{downloadLinks.length > 0 && <p className="mt-2">Download pages: {downloadLinks.map((option) => <button key={option.url} className="mr-3 underline" onClick={() => { setOpenError(null); void openStreamUrl(option.url).catch((e: unknown) => setOpenError(String(e))); }}>{option.label} ↗</button>)}</p>}
           <button className="mt-2 underline" onClick={retryStreams}>Retry</button>
         </div>
       )}
       {current && <><div className="mt-3 flex flex-wrap items-center gap-3"><label className="text-sm">Player <select value={current.url} onChange={(e) => setPlayer(e.target.value)} className="ml-2 rounded border border-zinc-700 bg-zinc-800 px-3 py-2">{options.map((o) => <option key={o.url} value={o.url}>{o.label}</option>)}</select></label><button onClick={start} className="rounded bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200">Play in MEGU</button><button onClick={() => { setOpenError(null); void openStreamUrl(current.url).catch((e: unknown) => setOpenError(String(e))); }} className="text-sm text-zinc-300 underline">Open in browser ↗</button><button onClick={reset} className="text-sm text-zinc-300 underline">Close</button></div>
-        {openError && <p role="alert" className="mt-2 text-sm text-red-300">{openError}</p>}
-        {playing && <InlinePlayer option={playing.option} options={playing.options} onSelectOption={handleSelectOptionInPlayer} onTryNextSource={handleTryNextSource} switchingSource={switchingSource} failoverMessage={failoverMessage} record={playing.record} resume={playing.resume} onClose={() => { failoverAbort.current?.abort(); setSwitchingSource(false); setPlaying(null); void refreshHealth(); }} />}
         {prompt && <ResumePrompt record={prompt.record} onYes={() => { beginPlayback(prompt.option, prompt.options, prompt.record, prompt.record.position); setPrompt(null); }} onNo={() => { beginPlayback(prompt.option, prompt.options, prompt.record, 0); setPrompt(null); }} onCancel={() => setPrompt(null)} />}
         <p className="mt-2 text-xs text-zinc-500">If playback stalls or fails, use “Try next source” inside the player to jump to the next working server or provider without losing your place.</p>
       </>}
+      {openError && <p role="alert" className="mt-2 text-sm text-red-300">{openError}</p>}
     </section>}
+    {playing && <InlinePlayer option={playing.option} options={playing.options} onSelectOption={handleSelectOptionInPlayer} onTryNextSource={handleTryNextSource} switchingSource={switchingSource} failoverMessage={failoverMessage} record={playing.record} resume={playing.resume} onWatching={() => setFailoverMessage(null)} onClose={() => { failoverAbort.current?.abort(); setSwitchingSource(false); setPlaying(null); void refreshHealth(); }} />}
   </div>;
 }

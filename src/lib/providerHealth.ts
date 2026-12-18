@@ -163,13 +163,28 @@ export function rankPlayerOptions(
   }
   const baseOrder = new Map(options.map((opt, i) => [opt.url, i]));
   const optionScore = (option: PlayerOption): number => {
-    const kindBonus = option.kind === "hls" ? 30 : option.kind === "mp4" ? 25 : option.url.includes("/videojs/") ? 8 : 0;
+    const kindBonus = option.kind === "hls" ? 30 : option.kind === "mp4" ? 25 : option.kind === "embed" && option.url.includes("/videojs/") ? 8 : 0;
     const hostScore = scoreHealthRow(index.get(optionHost(option.url)), nowSecs);
     return kindBonus + hostScore;
   };
-  return [...options].sort((a, b) => {
+  const byScore = (a: PlayerOption, b: PlayerOption): number => {
     const diff = optionScore(b) - optionScore(a);
     if (Math.abs(diff) > 0.01) return diff;
     return (baseOrder.get(a.url) ?? 0) - (baseOrder.get(b.url) ?? 0);
-  });
+  };
+  // Host score tops out above the HLS kind bonus, so a familiar embed would
+  // otherwise beat a new direct file. Partition instead of raising the bonus.
+  // A direct host is demoted only while its failure is still fresh.
+  const directFailed = (option: PlayerOption): boolean => {
+    if (option.kind !== "hls" && option.kind !== "mp4") return false;
+    const row = index.get(optionHost(option.url));
+    if (!row || row.consecutive_failures <= 0) return false;
+    const ageSecs = row.last_failure_at ? Math.max(0, nowSecs - row.last_failure_at) : 0;
+    return ageSecs <= 1200;
+  };
+  const healthyDirect = options.filter((option) => (option.kind === "hls" || option.kind === "mp4") && !directFailed(option));
+  const embeds = options.filter((option) => option.kind === "embed");
+  const failedDirect = options.filter(directFailed);
+  const downloads = options.filter((option) => option.kind === "download");
+  return [...healthyDirect.sort(byScore), ...embeds.sort(byScore), ...failedDirect.sort(byScore), ...downloads.sort(byScore)];
 }

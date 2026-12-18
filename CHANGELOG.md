@@ -4,6 +4,23 @@ All notable changes to MEGU are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-18
+
+### Added
+
+- Watch episodes across the full MEGU window or switch to fullscreen. Direct playback controls
+  hide while watching. For embedded players, move the pointer to the top edge to show MEGU controls.
+- During direct playback, press Space or K to pause, Left or Right to seek five seconds,
+  M to mute, and F to toggle fullscreen. Escape leaves fullscreen before closing the player.
+
+### Fixed
+
+- Direct streams take priority over familiar embeds unless the stream host has recently failed.
+  Source switching gives direct streams a short head start without waiting for every provider.
+- Download pages open in the browser and no longer count as playable sources.
+- Subtitles stay above the controls during direct playback. Keyboard focus returns to the app
+  when the player closes.
+
 ## [0.3.4] - 2026-12-13
 
 ### Added

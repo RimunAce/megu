@@ -69,17 +69,32 @@ export async function findFallbackProviderSources(params: {
     health,
   ).slice(0, maxAttempts);
 
-  return raceFirst(candidates, async (provider, probeSignal) => {
+  // An embed-only provider must not abort a slower probe that still has a
+  // direct file. Download pages are not players, so they do not count either.
+  let embedFallback: { provider: Provider; episode: Episode; options: PlayerOption[] } | null = null;
+  const deadline = new AbortController();
+  const probeBudget = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const direct = await raceFirst(candidates, async (provider, probeSignal) => {
     const epResp = await getEpisodes(mediaId, provider, probeSignal);
     const list = epResp.episodes?.[audio];
     if (!Array.isArray(list) || list.length === 0) return null;
     const match = list.find((ep) => ep && Number.isFinite(ep.number) && Math.abs(ep.number - episodeNumber) < 0.001);
     if (!match) return null;
     const streams = await getStreams(mediaId, provider, audio, match, probeSignal);
-    const ranked = rankPlayerOptions(provider, embedOptions(streams), health);
+    const ranked = rankPlayerOptions(provider, embedOptions(streams), health).filter((option) => option.kind !== "download");
     if (ranked.length === 0) return null;
-    return { provider, episode: match, options: ranked };
-  }, signal);
+    const found = { provider, episode: match, options: ranked };
+    if (ranked[0].kind !== "embed") return found;
+    if (!embedFallback) {
+      embedFallback = found;
+      // Keep a playable backup without waiting for every mirror timeout.
+      timer = setTimeout(() => deadline.abort(), 1500);
+    }
+    return null;
+  }, probeBudget).finally(() => clearTimeout(timer));
+  if (signal?.aborted) return null;
+  return direct ?? embedFallback;
 }
 
 /**
