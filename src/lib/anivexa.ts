@@ -25,7 +25,7 @@ export interface SubtitleTrack { url: string; label: string; language: string; f
 export interface PlayerOption {
   url: string;
   label: string;
-  kind: "embed" | "hls" | "mp4";
+  kind: "embed" | "hls" | "mp4" | "download";
   referer?: string;
   origin?: string;
   userAgent?: string;
@@ -171,6 +171,7 @@ export function embedOptions(streams: Stream[]): PlayerOption[] {
 
   for (const stream of streams) {
     const type = typeof stream.type === "string" ? stream.type.toLowerCase() : "";
+    if (type === "download") continue;
     const rawDirect = safeEmbedUrl(stream.url);
     const path = rawDirect ? new URL(rawDirect).pathname.toLowerCase() : "";
     const isHls = type === "hls" || type === "m3u8" || (type !== "embed" && path.endsWith(".m3u8"));
@@ -201,17 +202,17 @@ export function embedOptions(streams: Stream[]): PlayerOption[] {
   for (const stream of streams) {
     const streamType = typeof stream.type === "string" ? stream.type.toLowerCase() : "";
     const isDownloadPage = streamType === "download";
-    const url = safeEmbedUrl(stream.embedUrl ?? stream.embed ?? ((stream.type === "embed" || isDownloadPage) ? stream.url : null));
+    const url = safeEmbedUrl(isDownloadPage ? stream.url : stream.embedUrl ?? stream.embed ?? (streamType === "embed" ? stream.url : null));
     if (!url || seen.has(url)) continue;
     const pathname = new URL(url).pathname.toLowerCase();
-    if (pathname.endsWith(".m3u8") || pathname.endsWith(".mp4") || pathname.endsWith(".webm")) continue;
+    if (!isDownloadPage && /\.(m3u8|mp4|webm)$/.test(pathname)) continue;
     seen.add(url);
     const rawName = typeof stream.server === "string" && stream.server.trim() ? stream.server.trim() : `Player ${seen.size}`;
     const name = isDownloadPage && !rawName.includes("(download page)") ? `${rawName} (download page)` : rawName;
     const count = (labels.get(name) ?? 0) + 1;
     labels.set(name, count);
-    const option: PlayerOption = { url, label: count === 1 ? name : `${name} #${count}`, kind: "embed" };
-    // Download pages are a browser-open last resort, never ahead of players.
+    const option: PlayerOption = { url, label: count === 1 ? name : `${name} #${count}`, kind: isDownloadPage ? "download" : "embed" };
+    // Download pages open in the browser. They are not in-app players.
     (isDownloadPage ? downloads : embeds).push(option);
   }
 

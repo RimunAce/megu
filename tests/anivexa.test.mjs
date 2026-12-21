@@ -55,8 +55,9 @@ test('normalizes anikoto download links returned by fallback servers',async(t)=>
   const streams=await getStreams(16498,'anikoto','sub',{id:'download/16498/1/sub',number:1,title:null});
   assert.equal(streams[0].type,'download');
   const options=embedOptions(streams);
-  assert.deepEqual(options.map(o=>o.kind),['embed']);
+  assert.deepEqual(options.map(o=>o.kind),['download']);
   assert.match(options[0].label,/download page/);
+  assert.deepEqual(embedOptions([{type:'download',url:'https://cdn.example/file.mp4'}]).map(o=>o.kind),['download']);
 });
 test('accepts provider embedUrl, embed and explicit embed streams, preferring videojs',()=>{
   const list=embedOptions([{server:'A',embed:'https://flixcloud.cc/e/one'}, {server:'B',embedUrl:'https://megaplay.buzz/videojs/stream/one'}, {server:'C',type:'embed',url:'https://example.com/embed/one'}]);

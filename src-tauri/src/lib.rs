@@ -63,6 +63,7 @@ pub fn run() {
       commands::get_provider_health,
       commands::player_fullscreen_state,
       commands::restore_player_fullscreen,
+      commands::set_player_fullscreen,
       commands::updater_configured,
       commands::updater_install_allowed,
       stream_proxy::register_stream,

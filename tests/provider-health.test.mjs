@@ -47,3 +47,30 @@ test('ranks healthy direct HLS above embeds and demotes failing hosts', () => {
   const ranked = rankPlayerOptions('anikoto', options, health, now);
   assert.deepEqual(ranked.map((o) => o.label), ['Good · Direct HLS', 'Good Embed', 'Bad · Direct HLS']);
 });
+
+test('keeps an unknown direct file above a familiar embed', () => {
+  const now = 50_000;
+  const options = [
+    { url: 'https://embed.example/e/1', label: 'Familiar embed', kind: 'embed' },
+    { url: 'https://cdn-new.example/master.m3u8', label: 'New HLS', kind: 'hls' },
+  ];
+  const health = [
+    { provider: 'anikoto', server_host: 'embed.example', success_count: 4, failure_count: 0, consecutive_failures: 0, avg_ttff_ms: 800, last_success_at: now - 10, last_failure_at: null },
+  ];
+  const ranked = rankPlayerOptions('anikoto', options, health, now);
+  assert.deepEqual(ranked.map((o) => o.label), ['New HLS', 'Familiar embed']);
+});
+
+test('tries a direct host again once its failure penalty has decayed', () => {
+  const now = 10_000;
+  const options = [
+    { url: 'https://embed.example/e/1', label: 'Embed', kind: 'embed' },
+    { url: 'https://cdn.example/master.m3u8', label: 'Direct', kind: 'hls' },
+  ];
+  const health = [{
+    provider: 'anikoto', server_host: 'cdn.example', success_count: 1, failure_count: 2,
+    consecutive_failures: 2, avg_ttff_ms: null, last_success_at: 1000, last_failure_at: now - 1300,
+  }];
+  const ranked = rankPlayerOptions('anikoto', options, health, now);
+  assert.equal(ranked[0].kind, 'hls');
+});
