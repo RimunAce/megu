@@ -104,3 +104,66 @@ function rankProviders(providers) { return providers; }
   assert.equal(result.provider, 'complete');
   assert.equal(result.episodes.length, 10);
 });
+
+test('fallback does not stop at a fast embed when a later provider has a direct file', async () => {
+  const preambleDirect = `
+const PROVIDERS = ['page', 'file'];
+async function getEpisodes(mediaId, provider) {
+  if (provider === 'page') return { episodes: { sub: [{ id: 'watch/page/1/sub/page-1', number: 1, title: 'Ep 1' }] } };
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  return { episodes: { sub: [{ id: 'watch/file/1/sub/file-1', number: 1, title: 'Ep 1' }] } };
+}
+async function getStreams(mediaId, provider) {
+  if (provider === 'page') return [{ type: 'embed', url: 'https://embed.example/e/1' }];
+  return [{ type: 'hls', url: 'https://cdn.example/master.m3u8' }];
+}
+function embedOptions(streams) {
+  return streams.map((s) => ({ url: s.url, label: s.type, kind: s.type === 'hls' ? 'hls' : 'embed' }));
+}
+function rankPlayerOptions(provider, options) { return options; }
+function rankProviders(providers) { return providers; }
+`;
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(preambleDirect + '\n' + raw)).toString('base64')}`);
+  const result = await mod.findFallbackProviderSources({ mediaId: 1, episodeNumber: 1, audio: 'sub', excludeProviders: [], health: [] });
+  assert.equal(result.provider, 'file');
+  assert.equal(result.options[0].kind, 'hls');
+});
+
+test('fallback still uses an embed when no provider has a direct file', async () => {
+  const preambleEmbed = `
+const PROVIDERS = ['page'];
+async function getEpisodes() {
+  return { episodes: { sub: [{ id: 'watch/page/1/sub/page-1', number: 1, title: 'Ep 1' }] } };
+}
+async function getStreams() {
+  return [{ type: 'embed', url: 'https://embed.example/e/1' }];
+}
+function embedOptions(streams) {
+  return streams.map((s) => ({ url: s.url, label: 'Embed', kind: 'embed' }));
+}
+function rankPlayerOptions(provider, options) { return options; }
+function rankProviders(providers) { return providers; }
+`;
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(preambleEmbed + '\n' + raw)).toString('base64')}`);
+  const result = await mod.findFallbackProviderSources({ mediaId: 1, episodeNumber: 1, audio: 'sub', excludeProviders: [], health: [] });
+  assert.equal(result.provider, 'page');
+  assert.equal(result.options[0].kind, 'embed');
+});
+
+test('a ready embed survives a stalled direct probe, but not caller cancellation', async () => {
+  const fixture = `
+const PROVIDERS = ['page', 'stalled'];
+const rankProviders = p => p;
+const rankPlayerOptions = (_, options) => options;
+const embedOptions = s => s;
+const getStreams = async () => [{kind:'embed', url:'https://example.org/e'}];
+const getEpisodes = async (_, provider, signal) => provider === 'page'
+  ? {episodes:{sub:[{number:1}]}}
+  : new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+`;
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(fixture + raw)).toString('base64')}`);
+  const params = {mediaId:1, episodeNumber:1, audio:'sub', excludeProviders:[], health:[]};
+  const result = await mod.findFallbackProviderSources({...params, signal:AbortSignal.timeout(3000)});
+  assert.equal(result?.provider, 'page');
+  assert.equal(await mod.findFallbackProviderSources({...params, signal:AbortSignal.timeout(50)}), null);
+});

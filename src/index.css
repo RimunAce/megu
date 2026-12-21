@@ -20,6 +20,21 @@ body {
   min-height: 100vh;
 }
 
+.episode-player :is(button, select, input) {
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+  accent-color: var(--color-accent);
+}
+.episode-player :disabled { cursor: not-allowed; }
+.episode-player :focus-visible { outline: 2px solid white; outline-offset: -2px; }
+.episode-player :is(button, select):enabled:active { background-color: #52525b; }
+.episode-player select { color-scheme: dark; }
+.episode-player video, .episode-player iframe { aspect-ratio: 16 / 9; }
+@media (prefers-reduced-motion: reduce) {
+  .episode-player * { transition: none; }
+}
+
 /* Cross-platform scrollbar hiding for horizontal rows */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

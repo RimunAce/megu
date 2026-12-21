@@ -1,19 +1,51 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { LoaderCallbacks, LoaderConfiguration, LoaderContext, LoaderStats } from "hls.js";
 import type { Audio, PlayerOption } from "../lib/anivexa";
 import { proxyStreamUrl } from "../lib/streamProxy";
 
-type VideoProgress = { time: number; duration: number; paused: boolean };
+export type VideoProgress = { time: number; duration: number; paused: boolean };
 
-export default function DirectHlsPlayer({ option, resume, audio, savedAudioTrack, savedSubtitleTrack, onAudioChange, onSubtitleChange, onProgress, onError }: { option: PlayerOption; resume: number; audio: Audio; savedAudioTrack?: string; savedSubtitleTrack?: string; onAudioChange: (track: string) => void; onSubtitleChange: (track: string) => void; onProgress: (progress: VideoProgress) => void; onError: (message: string) => void }) {
+export type DirectPlayerHandle = { togglePaused: () => void; seekBy: (seconds: number) => void; seekTo: (time: number) => void };
+
+interface Props { option: PlayerOption; resume: number; audio: Audio; savedAudioTrack?: string; savedSubtitleTrack?: string; controlsVisible: boolean; volume: number; muted: boolean; onAudioChange: (track: string) => void; onSubtitleChange: (track: string) => void; onProgress: (progress: VideoProgress) => void; onError: (message: string) => void }
+
+const DirectHlsPlayer = forwardRef<DirectPlayerHandle, Props>(function DirectHlsPlayer({ option, resume, audio, savedAudioTrack, savedSubtitleTrack, controlsVisible, volume, muted, onAudioChange, onSubtitleChange, onProgress, onError }, ref) {
   const video = useRef<HTMLVideoElement>(null);
+  const [subtitle, setSubtitle] = useState<{ src: string; label: string; language: string } | null>(null);
+  useEffect(() => { if (video.current) video.current.volume = volume; }, [volume]);
+  const captions = useRef<HTMLDivElement>(null);
+  // Chromium can keep painting the old cue position on a paused frame.
+  // Use the track's own timing, but place its text above the open transport.
+  useEffect(() => {
+    const media = video.current;
+    const bar = media?.closest(".episode-player")?.querySelector("[data-transport]");
+    const track = media?.querySelector("track")?.track;
+    const output = captions.current;
+    if (!bar || !track || !output || !controlsVisible) return;
+    track.mode = "hidden";
+    const update = () => {
+      output.style.bottom = `${bar.clientHeight + 4}px`;
+      output.textContent = Array.from(track.activeCues ?? [])
+        .map((cue) => cue instanceof VTTCue ? cue.getCueAsHTML().textContent : "")
+        .join("\n");
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    track.addEventListener("cuechange", update);
+    update();
+    return () => {
+      observer.disconnect();
+      track.removeEventListener("cuechange", update);
+      output.textContent = "";
+      track.mode = "showing";
+    };
+  }, [controlsVisible, subtitle]);
   const hlsRef = useRef<import("hls.js").default | null>(null);
   const seekConfirmed = useRef(resume <= 0);
   const userChoseAudio = useRef(false);
   const [audioTracks, setAudioTracks] = useState<{ id: number; name: string }[]>([]);
   const [selectedAudio, setSelectedAudio] = useState(0);
-  const [subtitle, setSubtitle] = useState<{ src: string; label: string; language: string } | null>(null);
   const [subtitleError, setSubtitleError] = useState<string | null>(null);
   const [subtitleSession, setSubtitleSession] = useState<string | null>(null);
   const [selectedSubtitle, setSelectedSubtitle] = useState(() => {
@@ -170,8 +202,16 @@ export default function DirectHlsPlayer({ option, resume, audio, savedAudioTrack
     }
     onProgress({ time: media.currentTime, duration: media.duration, paused: media.paused });
   };
-  return <div className="flex size-full min-h-0 flex-col bg-black">
-    {(audioTracks.length > 1 || !!option.subtitles?.length) && <div className="flex shrink-0 flex-wrap items-center gap-4 bg-zinc-900 px-4 py-2 text-sm">{audioTracks.length > 1 && <label>Audio <select value={selectedAudio} onChange={(e) => { const id = Number(e.target.value); userChoseAudio.current = true; if (hlsRef.current) hlsRef.current.audioTrack = id; setSelectedAudio(id); const selected = audioTracks.find((track) => track.id === id); if (selected) onAudioChange(selected.name); progress(); }} className="ml-2 rounded bg-zinc-800 px-2 py-1">{audioTracks.map((track) => <option key={track.id} value={track.id}>{track.name}</option>)}</select></label>}{!!option.subtitles?.length && <label>Subtitles <select value={selectedSubtitle} onChange={(e) => { const index = Number(e.target.value); setSubtitle(null); setSubtitleError(null); setSelectedSubtitle(index); onSubtitleChange(index < 0 ? "off" : option.subtitles![index].label); progress(); }} className="ml-2 max-w-48 rounded bg-zinc-800 px-2 py-1"><option value={-1}>Off</option>{option.subtitles.map((track, index) => <option key={`${track.url}-${index}`} value={index}>{track.label}</option>)}</select></label>}{subtitleError && <span role="status" className="text-amber-300">{subtitleError}</span>}</div>}
-    <video ref={video} controls playsInline onTimeUpdate={progress} onPause={progress} onSeeked={progress} onEnded={progress} className="min-h-0 w-full flex-1" crossOrigin="anonymous">{subtitle && <track key={subtitle.src} kind="subtitles" src={subtitle.src} srcLang={subtitle.language} label={subtitle.label} default />}</video>
+  useImperativeHandle(ref, () => ({
+    togglePaused() { const media = video.current; if (!media) return; if (media.paused) void media.play().catch(() => {}); else media.pause(); },
+    seekBy(seconds) { const media = video.current; if (media && Number.isFinite(media.duration)) media.currentTime = Math.min(Math.max(0, media.currentTime + seconds), media.duration); },
+    seekTo(time) { const media = video.current; if (media && Number.isFinite(media.duration)) media.currentTime = Math.min(Math.max(0, time), media.duration); },
+  }), []);
+  return <div className="relative size-full min-h-0 bg-black">
+    <div ref={captions} className="pointer-events-none absolute inset-x-0 z-10 mx-auto w-fit max-w-[90%] whitespace-pre-line bg-black/85 px-2 text-center text-[clamp(16px,4vh,44px)] leading-tight text-white empty:hidden" />
+    {(audioTracks.length > 1 || !!option.subtitles?.length) && <div className={`absolute left-4 top-4 z-10 flex max-h-32 max-w-[min(560px,80%)] flex-wrap items-center gap-3 overflow-y-auto rounded-lg bg-black/80 px-3 py-2 text-xs backdrop-blur transition-opacity ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"}`}>{audioTracks.length > 1 && <label>Audio <select value={selectedAudio} onChange={(e) => { const id = Number(e.target.value); userChoseAudio.current = true; if (hlsRef.current) hlsRef.current.audioTrack = id; setSelectedAudio(id); const selected = audioTracks.find((track) => track.id === id); if (selected) onAudioChange(selected.name); progress(); }} className="ml-2 rounded bg-zinc-800 px-2 py-1">{audioTracks.map((track) => <option key={track.id} value={track.id}>{track.name}</option>)}</select></label>}{!!option.subtitles?.length && <label>Subtitles <select value={selectedSubtitle} onChange={(e) => { const index = Number(e.target.value); setSubtitle(null); setSubtitleError(null); setSelectedSubtitle(index); onSubtitleChange(index < 0 ? "off" : option.subtitles![index].label); progress(); }} className="ml-2 max-w-48 rounded bg-zinc-800 px-2 py-1"><option value={-1}>Off</option>{option.subtitles.map((track, index) => <option key={`${track.url}-${index}`} value={index}>{track.label}</option>)}</select></label>}{subtitleError && <span role="status" className="text-amber-300">{subtitleError}</span>}</div>}
+    <video ref={video} muted={muted} playsInline onPlaying={progress} onTimeUpdate={progress} onPause={progress} onSeeked={progress} onEnded={progress} className="absolute inset-0 size-full bg-black object-contain" crossOrigin="anonymous">{subtitle && <track key={subtitle.src} kind="subtitles" src={subtitle.src} srcLang={subtitle.language} label={subtitle.label} default />}</video>
   </div>;
-}
+});
+
+export default DirectHlsPlayer;
