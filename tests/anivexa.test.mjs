@@ -134,7 +134,14 @@ test('per-base timeout lets a stalled or failed primary use the healthy mirror w
   const fresh1=await fresh(`mirror-episodes-${Date.now()}-${callSeq++}`);
   const [primary,mirror]=fresh1.API_BASES;
   let calls=[];
-  const stall=(init)=>new Promise((_resolve,reject)=>{init?.signal?.addEventListener('abort',()=>reject(init.signal.reason??new Error('aborted')),{once:true});});
+  const stall=({signal})=>new Promise((_resolve,reject)=>{
+    // AbortSignal.timeout alone doesn't keep Node 22 alive like a real pending fetch.
+    const deadline=setTimeout(()=>reject(new Error('Provider budget expired')),4000);
+    signal.addEventListener('abort',()=>{
+      clearTimeout(deadline);
+      reject(signal.reason);
+    },{once:true});
+  });
   t.mock.method(globalThis,'fetch',(input,init)=>{
     const url=new URL(String(input));
     calls.push(url.origin);
