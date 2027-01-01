@@ -4,6 +4,21 @@ All notable changes to MEGU are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2027-01-02
+
+### Added
+
+- Click an episode to start watching. MEGU combines results from all 12 providers for your
+  selected audio track. You can start playback while the scan is still running.
+- Choose a preferred server in **Settings → Playback server** or leave it on **Automatic**.
+  If a server fails, MEGU tries another one.
+
+### Fixed
+
+- Continue Watching can resume from a saved episode link even when episode lists are offline.
+- Switching between sub and dub discards results for the previous audio track.
+- Keyboard focus stays visible as you scroll through long episode lists.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

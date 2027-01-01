@@ -136,7 +136,7 @@ export default function DetailPage({ id }: { id: number }) {
                 </div>
               );
             })()}
-            <Anivexa key={id} title={title} mediaId={id} cover={media.coverImage?.large} durationMinutes={media.duration} expectedEpisodes={media.episodes} />
+            <Anivexa key={`${id}:${title}`} title={title} mediaId={id} cover={media.coverImage?.large} durationMinutes={media.duration} expectedEpisodes={media.episodes} />
             <details className="mb-6"><summary className="cursor-pointer text-sm text-zinc-400">AnimePahe (manual verification)</summary><AnimePahe key={id} title={title} mediaId={id} /></details>
             <p className="mb-4 text-sm text-zinc-400">Episode links supplied by AniList open on the provider's website. Availability varies by region.</p>
             {streamError && <p role="alert" className="mb-3 text-sm text-red-400">{streamError}</p>}

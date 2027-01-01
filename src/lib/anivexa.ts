@@ -12,9 +12,10 @@ function orderedBases(): string[] {
   const preferred = API_BASES[preferredBaseIndex];
   return [preferred, ...API_BASES.filter((base) => base !== preferred)];
 }
-// A single provider can stall indefinitely; bound every request so one hung
-// provider cannot block episode lists, stream lookups, or provider failover.
-export const REQUEST_TIMEOUT_MS = 12_000;
+// Per-base timeout: a cold healthy primary can take up to 2s, while a stalled
+// or failed base still leaves the healthy mirror room inside the resolver's 4s
+// per-provider budget (an upper bound covering both getEpisodes and getStreams).
+export const REQUEST_TIMEOUT_MS = 2_000;
 export const PROVIDERS = ["anikoto", "reanime", "mkissa", "animegg", "animenosub", "anizone", "aniwaves", "senshi", "kaa", "animedunya", "animeonsen", "anipm"] as const;
 export type Provider = typeof PROVIDERS[number];
 export type Audio = "sub" | "dub";
@@ -84,15 +85,27 @@ export async function getEpisodes(mediaId: number, provider: Provider, signal?: 
   return result as ProviderResponse;
 }
 
+function episodeLinkKind(mediaId: number, provider: Provider, audio: Audio, episodeId: unknown): "stream" | "download" | null {
+  if (!Number.isSafeInteger(mediaId) || mediaId < 1 || !PROVIDERS.includes(provider) || !["sub", "dub"].includes(audio)) return null;
+  if (typeof episodeId !== "string") return null;
+  if (new RegExp(`^watch/${provider}/${mediaId}/${audio}/${provider}-[0-9]+$`).test(episodeId)) return "stream";
+  // Older public mirrors expose anikoto as download/<id>/<episode>/<audio>
+  // with download links instead of playable streams; accept and label them.
+  if (provider === "anikoto" && new RegExp(`^download/${mediaId}/[0-9]+/${audio}$`).test(episodeId)) return "download";
+  return null;
+}
+
+/** Validate an episode link against the exact selected title, provider and audio track. */
+export function isValidEpisodeLink(mediaId: number, provider: Provider, audio: Audio, episodeId: unknown): boolean {
+  return episodeLinkKind(mediaId, provider, audio, episodeId) !== null;
+}
+
 /** Only request an episode path which exactly matches the selected title and provider. */
 export async function getStreams(mediaId: number, provider: Provider, audio: Audio, episode: Episode, signal?: AbortSignal): Promise<Stream[]> {
   if (!Number.isSafeInteger(mediaId) || mediaId < 1 || !PROVIDERS.includes(provider) || !["sub", "dub"].includes(audio)) throw new Error("Invalid episode selection.");
-  const pattern = new RegExp(`^watch/${provider}/${mediaId}/${audio}/${provider}-[0-9]+$`);
-  // Older public mirrors expose anikoto as download/<id>/<episode>/<audio>
-  // with download links instead of playable streams; accept and label them.
-  const downloadPattern = new RegExp(`^download/${mediaId}/[0-9]+/${audio}$`);
-  const isDownload = provider === "anikoto" && typeof episode.id === "string" && downloadPattern.test(episode.id);
-  if (typeof episode.id !== "string" || (!pattern.test(episode.id) && !isDownload)) throw new Error("The provider returned an invalid episode link.");
+  const linkKind = episodeLinkKind(mediaId, provider, audio, episode.id);
+  if (!linkKind) throw new Error("The provider returned an invalid episode link.");
+  const isDownload = linkKind === "download";
   const result = await getJson<{ streams?: unknown; downloads?: unknown; error?: string }>(`/${episode.id}`, signal);
   if (Array.isArray(result.streams)) return result.streams.filter((s): s is Stream => !!s && typeof s === "object");
   if (isDownload && Array.isArray(result.downloads)) {

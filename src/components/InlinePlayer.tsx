@@ -361,21 +361,21 @@ export default function InlinePlayer({
     {challengeDetected && !tracking && <span role="status" className="text-amber-300">Complete verification in the player or try another source.</span>}
     {error && <span role="alert" className="text-red-300">{error}</span>}
     {trackingSlow && !tracking && !error && !challengeDetected && <span role="status" className="text-amber-300">No playback detected yet. Try next source if it looks stuck.
-      {embed && !ignoreDurationHint && !!record.expectedDuration && <button className="ml-2 underline" onClick={() => { setIgnoreDurationHint(true); setTrackingSlow(false); }}>Retry without duration check</button>}
+      {embed && !ignoreDurationHint && !!record.expectedDuration && <button className="ml-2 inline-flex min-h-11 cursor-pointer items-center rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" onClick={() => { setIgnoreDurationHint(true); setTrackingSlow(false); }}>Retry without duration check</button>}
     </span>}</>;
-  const serverSelect = options.length > 1 && <select aria-label="Switch player server" value={option.url} disabled={switchingSource} onChange={(e) => { const next = options.find((item) => item.url === e.target.value); if (next) onSelectOption(next, latestPosition.current); }} className="max-w-48 rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-100 disabled:opacity-50">{options.map((item) => <option key={item.url} value={item.url}>{item.label}</option>)}</select>;
+  const serverSelect = options.length > 1 && <select aria-label="Switch player server" value={option.url} disabled={switchingSource} onChange={(e) => { const next = options.find((item) => item.url === e.target.value); if (next) onSelectOption(next, latestPosition.current); }} className="max-w-48 cursor-pointer rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-50">{options.map((item) => <option key={item.url} value={item.url}>{item.label}</option>)}</select>;
   const player = <div ref={dialog} tabIndex={-1} className="episode-player fixed inset-0 z-[130] flex flex-col bg-black outline-none" role="dialog" aria-modal="true" aria-label="Episode player"
     onPointerMove={flashControls} onPointerDown={flashControls} onFocus={(event) => { if (event.target !== event.currentTarget) flashControls(); }}
     onClick={(event) => { if (event.target instanceof HTMLVideoElement) direct.current?.togglePaused(); }}>
     {embed && (controls
-      ? <div className="flex shrink-0 items-center gap-2 overflow-x-auto bg-zinc-950 px-3">
+      ? <div className="flex shrink-0 items-center gap-2 overflow-x-auto bg-zinc-950 px-3 py-1.5">
         <span className="min-w-0 shrink truncate text-sm font-medium">{record.title} · Ep {record.episode}</span>
         <span className="hidden rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300 sm:inline">{record.provider} · {kindLabel}</span>
         {serverSelect}
-        <button disabled={switchingSource} onClick={() => triggerFailover("Switched manually", false)} className="shrink-0 rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-100 hover:bg-zinc-700 disabled:opacity-50">{switchingSource ? "Finding source…" : "Try next"}</button>
-        <button onClick={() => void toggleFullscreen()} className="shrink-0 rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-100 hover:bg-zinc-700">{fullscreen ? "Exit fullscreen" : "Fullscreen"}</button>
-        <button onClick={() => void openStreamUrl(option.url).catch((e: unknown) => setError(String(e)))} className="shrink-0 text-xs underline">Open in browser</button>
-        <button onClick={onClose} aria-label="Close player" className="ml-auto shrink-0 rounded bg-zinc-700 px-3 py-1 text-xs text-white hover:bg-zinc-600">Close</button>
+        <button disabled={switchingSource} onClick={() => triggerFailover("Switched manually", false)} className="shrink-0 cursor-pointer rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-100 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-50">{switchingSource ? "Finding source…" : "Try next"}</button>
+        <button onClick={() => void toggleFullscreen()} className="shrink-0 cursor-pointer rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-100 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{fullscreen ? "Exit fullscreen" : "Fullscreen"}</button>
+        <button onClick={() => void openStreamUrl(option.url).catch((e: unknown) => setError(String(e)))} className="shrink-0 cursor-pointer rounded text-xs underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Open in browser</button>
+        <button onClick={onClose} aria-label="Close player" className="ml-auto shrink-0 cursor-pointer rounded bg-zinc-700 px-3 py-1 text-xs text-white hover:bg-zinc-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Close</button>
       </div>
       : (!isTauri() || edgeFallback) && <div className="h-1 shrink-0 bg-black" onPointerEnter={flashControls} />)}
     {embed && controls && (error || notice || failoverMessage || challengeDetected || (trackingSlow && !tracking)) &&
@@ -385,18 +385,18 @@ export default function InlinePlayer({
       {!embed && <DirectHlsPlayer ref={direct} key={`${option.url}:${resume}`} option={option} resume={resume} audio={record.audio} savedAudioTrack={record.audioTrack} savedSubtitleTrack={record.subtitleTrack} controlsVisible={controls} volume={volume} muted={muted} onAudioChange={onAudioChange} onSubtitleChange={onSubtitleChange} onProgress={onDirectProgress} onError={onDirectError} />}
       {!embed && <div className={`absolute inset-x-0 bottom-0 z-10 transition-opacity duration-200 ${controls ? "opacity-100" : "pointer-events-none opacity-0"}`}>
         <div data-transport className="bg-linear-to-t from-black/95 via-black/80 to-transparent px-4 pb-3 pt-4">
-          <input type="range" min={0} max={Math.max(1, Math.floor(timeline.duration))} step={1} value={Math.min(timeline.time, timeline.duration || 0)} onChange={(e) => { const time = Number(e.target.value); direct.current?.seekTo(time); setTimeline((prev) => ({ ...prev, time })); }} aria-label="Seek" className="w-full cursor-pointer accent-[--color-accent]" />
+          <input type="range" min={0} max={Math.max(1, Math.floor(timeline.duration))} step={1} value={Math.min(timeline.time, timeline.duration || 0)} onChange={(e) => { const time = Number(e.target.value); direct.current?.seekTo(time); setTimeline((prev) => ({ ...prev, time })); }} aria-label="Seek" className="w-full cursor-pointer accent-[--color-accent] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" />
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-300">
-            <button onClick={() => direct.current?.togglePaused()} aria-label={timeline.paused ? "Play" : "Pause"} className="rounded bg-white/15 px-3 py-1.5 text-sm text-white hover:bg-white/25">{timeline.paused ? "Play" : "Pause"}</button>
+            <button onClick={() => direct.current?.togglePaused()} aria-label={timeline.paused ? "Play" : "Pause"} className="cursor-pointer rounded bg-white/15 px-3 py-1.5 text-sm text-white hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{timeline.paused ? "Play" : "Pause"}</button>
             <span className="tabular-nums">{formatTime(timeline.time)} / {timeline.duration ? formatTime(timeline.duration) : "--:--"}</span>
-            <button onClick={() => setMuted(!muted)} className="rounded bg-white/10 px-2 py-1 hover:bg-white/20">{muted ? "Unmute" : "Mute"}</button>
-            <input aria-label="Volume" type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume} className="w-20" onChange={(e) => { setVolume(Number(e.target.value)); setMuted(false); }} />
+            <button onClick={() => setMuted(!muted)} className="cursor-pointer rounded bg-white/10 px-2 py-1 hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{muted ? "Unmute" : "Mute"}</button>
+            <input aria-label="Volume" type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume} className="w-20 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" onChange={(e) => { setVolume(Number(e.target.value)); setMuted(false); }} />
             <span className="hidden sm:inline">{record.provider} · {kindLabel}</span>
             {serverSelect}
-            <button disabled={switchingSource} onClick={() => triggerFailover("Switched manually", false)} className="rounded border border-zinc-600 px-2 py-1 hover:bg-white/10 disabled:opacity-50">{switchingSource ? "Finding source…" : "Try next"}</button>
-            <button onClick={() => void toggleFullscreen()} className="rounded border border-zinc-600 px-2 py-1 hover:bg-white/10">{fullscreen ? "Exit fullscreen" : "Fullscreen"}</button>
-            <button onClick={() => void openStreamUrl(option.url).catch((e: unknown) => setError(String(e)))} className="underline hover:text-white">Open in browser ↗</button>
-            <button onClick={onClose} className="ml-auto rounded bg-zinc-700 px-3 py-1.5 text-white hover:bg-zinc-600">Close</button>
+            <button disabled={switchingSource} onClick={() => triggerFailover("Switched manually", false)} className="cursor-pointer rounded border border-zinc-600 px-2 py-1 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-50">{switchingSource ? "Finding source…" : "Try next"}</button>
+            <button onClick={() => void toggleFullscreen()} className="cursor-pointer rounded border border-zinc-600 px-2 py-1 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{fullscreen ? "Exit fullscreen" : "Fullscreen"}</button>
+            <button onClick={() => void openStreamUrl(option.url).catch((e: unknown) => setError(String(e)))} className="cursor-pointer rounded underline hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Open in browser ↗</button>
+            <button onClick={onClose} className="ml-auto cursor-pointer rounded bg-zinc-700 px-3 py-1.5 text-white hover:bg-zinc-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Close</button>
           </div>
           {(error || notice || failoverMessage || challengeDetected || (trackingSlow && !tracking)) && <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">{statuses}</div>}
         </div>
